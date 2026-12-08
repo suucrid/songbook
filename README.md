@@ -6,7 +6,7 @@ A phone-friendly song catalog that works offline. Static files only.
 1. Create a free GitHub account, then a new public repository (e.g. `songbook`).
 2. Upload every file in this folder (Add file > Upload files), then commit.
 3. Repository Settings > Pages > Source: "Deploy from a branch", Branch: `main`, folder `/ (root)`. Save.
-4. After about a minute the site is at `https://YOUR-NAME.github.io/songbook/`.
+4. After about a minute the site is at `https://suucrid.github.io/songbook/`.
 
 ## Install on a phone
 Open the link once while online.
