@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#4b3fd6">
+<title>Songbook</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{
+  --bg:#f4f5f8; --surface:#fff; --fg:#15172b; --muted:#6a6e88; --line:#e1e3ee;
+  --accent:#4b3fd6; --accent-fg:#fff; --fav:#e0457b; --chip:#e9eaf6; --ok:#17855a; --warn:#b36b00;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1020; --surface:#191b33; --fg:#eceefb; --muted:#9a9eba; --line:#2a2d4a;
+  --accent:#8f86ff; --accent-fg:#0f1020; --fav:#ff6b9b; --chip:#25284a; --ok:#4fd197; --warn:#f0b24a; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:15px/1.4 var(--font);
+  padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.wrap{max-width:640px;margin:0 auto}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 0 8px}
+h1{font:700 22px/1 var(--font);margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h1 small{font:500 13px var(--font);color:var(--muted)}
+.status{font-size:12px;color:var(--muted);margin:0 0 8px;display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none}
+.status.live .dot{background:var(--ok)}
+.search{width:100%;font:inherit;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg)}
+.search:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:0;background:var(--chip);color:var(--fg);font:500 13px var(--font);padding:8px 13px;border-radius:999px;min-height:36px}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
+ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 8px 10px 12px}
+.num{font:700 17px var(--font);min-width:3.2ch;text-align:center;color:var(--accent);font-variant-numeric:tabular-nums;background:var(--chip);border-radius:8px;padding:6px 8px}
+.t{font-weight:600;overflow-wrap:anywhere}
+.a{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.fav{border:0;background:none;font-size:22px;line-height:1;width:44px;height:44px;color:var(--muted)}
+.fav[aria-pressed="true"]{color:var(--fav)}
+.empty{padding:40px 8px;text-align:center;color:var(--muted)}
+.more{font-size:12px;color:var(--muted);margin:8px 0 0;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Songbook <small id="count"></small></h1>
+    <p class="status" id="status"><span class="dot"></span><span id="statusText">Loading…</span></p>
+    <input id="q" class="search" type="search" inputmode="search" placeholder="Search title, artist or number" autocomplete="off">
+    <div class="chips" id="chips"></div>
+  </header>
+  <ul id="list"></ul>
+  <p class="more" id="more" hidden>Showing the first 300. Search to narrow down.</p>
+  <div class="empty" id="empty" hidden></div>
+</div>
+<script>
+(function(){
+  const CKEY='songbook.cache.v1', FKEY='songbook.fav.v1';
+  const $=id=>document.getElementById(id);
+  const norm=s=>String(s||'').toLowerCase();
+  const sid=s=>s.v+'|'+s.n+'|'+s.t;
+  const lget=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+  const lset=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+  let songs=[], updated=null, live=false, vol='All', onlyFav=false, favs;
+  try{favs=new Set(JSON.parse(lget(FKEY))||[])}catch(e){favs=new Set()}
+  try{const c=JSON.parse(lget(CKEY));if(c&&Array.isArray(c.songs)){songs=c.songs;updated=c.updated}}catch(e){}
+
+  function status(msg){ $('statusText').textContent=msg; $('status').classList.toggle('live',live) }
+  function render(){
+    const vols=['All','★ Favorites',...[...new Set(songs.map(s=>s.v))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))];
+    if(!vols.includes(vol)&&!onlyFav)vol='All';
+    const chips=$('chips');chips.innerHTML='';
+    vols.forEach(v=>{const b=document.createElement('button');b.className='chip';b.textContent=v;
+      b.setAttribute('aria-pressed',v==='★ Favorites'?onlyFav:(!onlyFav&&v===vol));
+      b.onclick=()=>{if(v==='★ Favorites'){onlyFav=true}else{onlyFav=false;vol=v}render()};chips.appendChild(b)});
+    const q=norm($('q').value).trim();
+    const r=songs.filter(s=>(onlyFav?favs.has(sid(s)):(vol==='All'||s.v===vol))&&(!q||norm(s.t).includes(q)||norm(s.a).includes(q)||norm(s.n).includes(q)));
+    r.sort((x,y)=>String(x.n).localeCompare(String(y.n),undefined,{numeric:true})||x.t.localeCompare(y.t));
+    $('count').textContent=songs.length?r.length+' of '+songs.length:'';
+    const em=$('empty');em.hidden=r.length>0;
+    if(!r.length)em.textContent=songs.length?'No songs match.':'No songs loaded yet. Connect to the internet once to download the list.';
+    $('more').hidden=r.length<=300;
+    const ul=$('list');ul.innerHTML='';
+    r.slice(0,300).forEach(s=>{
+      const li=document.createElement('li');
+      const n=document.createElement('span');n.className='num';n.textContent=s.n||'–';
+      const d=document.createElement('div');
+      const t=document.createElement('div');t.className='t';t.textContent=s.t;
+      const a=document.createElement('div');a.className='a';a.textContent=[s.a,s.v].filter(Boolean).join(' · ');
+      d.append(t,a);
+      const f=document.createElement('button');f.className='fav';f.textContent='♥';
+      f.setAttribute('aria-label','Favorite '+s.t);f.setAttribute('aria-pressed',favs.has(sid(s)));
+      f.onclick=()=>{favs.has(sid(s))?favs.delete(sid(s)):favs.add(sid(s));lset(FKEY,JSON.stringify([...favs]));render()};
+      li.append(n,d,f);ul.appendChild(li)});
+  }
+  function fmt(d){try{return new Date(d).toLocaleString([], {month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})}catch(e){return ''}}
+
+  async function load(){
+    render();
+    if(songs.length)status('Saved copy'+(updated?' from '+fmt(updated):'')+'. Checking for updates…');
+    try{
+      const res=await fetch('songs.json',{cache:'no-cache'});
+      if(!res.ok)throw new Error(res.status);
+      if(res.headers.get('x-offline'))throw new Error('offline');
+      const data=await res.json();
+      const list=Array.isArray(data)?data:data.songs;
+      songs=list.map(s=>({n:String(s.n??''),t:String(s.t??''),a:String(s.a??''),v:String(s.v||'General')})).filter(s=>s.t);
+      updated=(!Array.isArray(data)&&data.updated)||new Date().toISOString();
+      lset(CKEY,JSON.stringify({songs,updated}));
+      live=true;status('Up to date'+(updated?'. List version '+fmt(updated):'')+'. Works offline.');
+    }catch(e){
+      live=false;
+      status(songs.length?'Offline. Showing saved list'+(updated?' from '+fmt(updated):'')+'.':'Offline and no saved list yet.');
+    }
+    render();
+  }
+  $('q').oninput=render;
+  window.addEventListener('online',load);
+  window.addEventListener('offline',()=>{live=false;status('Offline. Showing saved list.')});
+  load();
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>
